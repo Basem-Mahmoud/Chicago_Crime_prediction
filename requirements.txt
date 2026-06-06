@@ -1,0 +1,29 @@
+# Python 3.11 required (PyFlink constraint)
+# conda create -n cit652 python=3.11
+# conda run -n cit652 pip install -r requirements.txt
+
+# Big data engines
+pyspark==3.5.5
+apache-flink==2.0.0
+kafka-python
+
+# Data & ML
+pandas
+numpy
+scikit-learn
+xgboost
+imbalanced-learn
+
+# Visualization & dashboard
+matplotlib
+seaborn
+plotly
+dash
+
+# Notebooks
+jupyter
+ipykernel
+notebook
+
+# Utilities
+python-docx
