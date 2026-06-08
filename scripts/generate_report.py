@@ -205,7 +205,38 @@ def build_story():
         ('LEFTPADDING',   (0, 0), (-1, -1), 20),
         ('RIGHTPADDING',  (0, 0), (-1, -1), 20),
     ]))
-    story += [sp(3), cover_bg, sp(1.5)]
+    story += [sp(3), cover_bg, sp(1.2)]
+
+    # ── Team members table ─────────────────────────────────────────────────
+    team_style_name = ParagraphStyle('tn', fontSize=10, textColor=DARK_BLUE,
+                                     fontName='Helvetica-Bold', alignment=TA_CENTER)
+    team_style_id   = ParagraphStyle('ti', fontSize=9,  textColor=MED_GRAY,
+                                     fontName='Helvetica', alignment=TA_CENTER)
+    team_t = Table(
+        [
+            [Paragraph('Team Members', ParagraphStyle('th', fontSize=10, textColor=WHITE,
+                        fontName='Helvetica-Bold', alignment=TA_CENTER)),
+             Paragraph('Student ID',   ParagraphStyle('th2', fontSize=10, textColor=WHITE,
+                        fontName='Helvetica-Bold', alignment=TA_CENTER))],
+            [Paragraph('Basem Mahmoud Abusaif',    team_style_name),
+             Paragraph('241000993',                team_style_id)],
+            [Paragraph('Mohab Soliman Mahmoud',    team_style_name),
+             Paragraph('241002207',                team_style_id)],
+        ],
+        colWidths=[10*cm, 7*cm]
+    )
+    team_t.setStyle(TableStyle([
+        ('BACKGROUND',    (0, 0), (-1, 0),  DARK_BLUE),
+        ('BACKGROUND',    (0, 1), (-1, 1),  LIGHT_BLUE),
+        ('BACKGROUND',    (0, 2), (-1, 2),  WHITE),
+        ('GRID',          (0, 0), (-1, -1), 0.5, MED_BLUE),
+        ('TOPPADDING',    (0, 0), (-1, -1), 10),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 10),
+        ('ALIGN',         (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN',        (0, 0), (-1, -1), 'MIDDLE'),
+        ('LINEBELOW',     (0, 0), (-1, 0),  1, MED_BLUE),
+    ]))
+    story += [team_t, sp(1.2)]
 
     # cover summary boxes
     summary_cells = [
