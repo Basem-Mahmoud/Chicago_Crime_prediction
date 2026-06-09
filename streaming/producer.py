@@ -35,15 +35,12 @@ def make_producer(retries=10, delay=3):
     sys.exit(1)
 
 
+SCHEMA_COLS = ['ID', 'Primary Type', 'arrest_flag', 'domestic_flag', 'District', 'hour']
+
+
 def load_records():
     print(f'Loading records from {PARQUET_PATH} ...')
-    df = pd.read_parquet(PARQUET_PATH, columns=[
-        'ID', 'Primary Type', 'Description', 'Location Description',
-        'arrest_flag', 'domestic_flag', 'District', 'Beat',
-        'Ward', 'Community Area', 'FBI Code',
-        'hour', 'day_of_week', 'month', 'is_weekend', 'is_night',
-        'Date_parsed',
-    ])
+    df = pd.read_parquet(PARQUET_PATH, columns=SCHEMA_COLS + ['Date_parsed'])
     df['Date_parsed'] = pd.to_datetime(df['Date_parsed'])
     df = df.sort_values('Date_parsed').reset_index(drop=True)
     print(f'Loaded {len(df):,} records spanning {df["Date_parsed"].min()} → {df["Date_parsed"].max()}')
@@ -57,8 +54,10 @@ def publish(df, topic, speed):
     prev_ts = None
     sent = 0
     for _, row in df.iterrows():
-        record = row.drop('Date_parsed').to_dict()
+        record = {col: row[col] for col in SCHEMA_COLS}
         record['timestamp'] = str(row['Date_parsed'])
+        # Replace any NaN/NA (float, numpy, pandas) with None → serializes as JSON null
+        record = {k: (None if pd.isna(v) else v) for k, v in record.items()}
 
         # Simulate time gap between events
         if prev_ts is not None:
@@ -67,7 +66,9 @@ def publish(df, topic, speed):
             if 0 < sleep_time < 5:
                 time.sleep(sleep_time)
 
-        producer.send(topic, value=record)
+        # Set Kafka record timestamp = event time so Flink can use it directly
+        ts_ms = int(row['Date_parsed'].timestamp() * 1000)
+        producer.send(topic, value=record, timestamp_ms=ts_ms)
         prev_ts = row['Date_parsed']
         sent += 1
         if sent % 1000 == 0:

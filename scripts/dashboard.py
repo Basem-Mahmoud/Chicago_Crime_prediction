@@ -64,25 +64,26 @@ def cluster_label(row):
 
 cluster_profiles['label'] = cluster_profiles.apply(cluster_label, axis=1)
 
-# Streaming results (if available)
-stream_files = sorted(glob.glob(os.path.join(STREAM, 'window_results*')))
+# Streaming results — load all completed .jsonl parts (FileSink writes into dated subdirs)
+import json as _json
 stream_df = None
-if stream_files:
+_stream_parts = [
+    f for f in glob.glob(os.path.join(STREAM, 'window_results', '**', '*.jsonl'), recursive=True)
+    if not os.path.basename(f).startswith('.')          # skip .inprogress files
+]
+if _stream_parts:
     try:
-        import json
-        rows = []
-        for f in stream_files[:1]:
-            if os.path.isdir(f):
-                for part in glob.glob(f + '/*'):
-                    with open(part) as fp:
-                        for line in fp:
-                            rows.append(json.loads(line.strip()))
-            else:
-                with open(f) as fp:
-                    for line in fp:
-                        rows.append(json.loads(line.strip()))
-        if rows:
-            stream_df = pd.DataFrame(rows).sort_values('window_start')
+        _rows = []
+        for _f in _stream_parts:
+            with open(_f) as _fp:
+                for _line in _fp:
+                    _line = _line.strip()
+                    if _line:
+                        _rows.append(_json.loads(_line))
+        if _rows:
+            stream_df = pd.DataFrame(_rows)
+            stream_df['window_start'] = pd.to_datetime(stream_df['window_start'])
+            stream_df = stream_df.sort_values('window_start')
     except Exception:
         pass
 
@@ -210,17 +211,66 @@ TAB_CLUSTER = dbc.Tab(label='Clustering', tab_id='cluster', children=[
 ])
 
 if stream_df is not None:
-    stream_fig = px.line(stream_df, x='window_start', y='total', color='district',
-                         title='Incidents per 5-min Window by District',
-                         template='plotly_white')
-    TAB_STREAM = dbc.Tab(label='Streaming', tab_id='stream', children=[
-        dbc.Row([dbc.Col(card('Live Window Aggregates', dcc.Graph(figure=stream_fig)), md=12)]),
-        dbc.Row([dbc.Col(card('Window Results Table', dash_table.DataTable(
-            data=stream_df.head(50).to_dict('records'),
-            columns=[{'name': c, 'id': c} for c in stream_df.columns],
+    # Aggregate: total incidents per window across all districts
+    window_totals = stream_df.groupby('window_start', as_index=False)['total'].sum()
+    stream_timeline = px.area(
+        window_totals, x='window_start', y='total',
+        title='Total Incidents per 5-min Window (all districts)',
+        labels={'window_start': 'Window Start', 'total': 'Incident Count'},
+        template='plotly_white', color_discrete_sequence=['#3498db'],
+    )
+
+    # Top-10 districts by incident count
+    dist_summary = (stream_df.groupby('district', as_index=False)
+                    .agg(total=('total', 'sum'), arrests=('arrests', 'sum'),
+                         domestic=('domestic', 'sum'))
+                    .assign(arrest_rate=lambda d: (d['arrests'] / d['total'].clip(lower=1)).round(4))
+                    .sort_values('total', ascending=False).head(10))
+    dist_bar = px.bar(
+        dist_summary, x='district', y='total', color='arrest_rate',
+        title='Total Incidents by District (top 10)',
+        labels={'district': 'District', 'total': 'Incidents', 'arrest_rate': 'Arrest Rate'},
+        template='plotly_white', color_continuous_scale='RdYlGn_r',
+    )
+
+    # Arrest-rate heatmap: district × hour-of-window
+    stream_df['hour'] = stream_df['window_start'].dt.hour
+    heat = (stream_df.groupby(['district', 'hour'], as_index=False)
+            .agg(arrests=('arrests', 'sum'), total=('total', 'sum'))
+            .assign(arrest_rate=lambda d: (d['arrests'] / d['total'].clip(lower=1)).round(3)))
+    top_districts = dist_summary['district'].tolist()
+    heat_top = heat[heat['district'].isin(top_districts)]
+    heat_pivot = heat_top.pivot(index='district', columns='hour', values='arrest_rate').fillna(0)
+    heat_fig = go.Figure(go.Heatmap(
+        z=heat_pivot.values, x=heat_pivot.columns.tolist(),
+        y=heat_pivot.index.tolist(),
+        colorscale='YlOrRd', colorbar=dict(title='Arrest Rate'),
+    ))
+    heat_fig.update_layout(title='Arrest Rate by District × Hour (streaming windows)',
+                           xaxis_title='Hour of Day', yaxis_title='District',
+                           template='plotly_white')
+
+    # Display table: latest 50 window results
+    table_df = stream_df.tail(50).copy()
+    table_df['window_start'] = table_df['window_start'].astype(str)
+
+    TAB_STREAM = dbc.Tab(label='Streaming ✓', tab_id='stream', children=[
+        dbc.Row([dbc.Col(dbc.Alert(
+            f'Pipeline active — {len(stream_df):,} window results loaded '
+            f'({stream_df["window_start"].min().date()} → {stream_df["window_start"].max().date()})',
+            color='success', className='mb-3'
+        ), md=12)]),
+        dbc.Row([dbc.Col(card('Crime Incidents Over Time (5-min windows)', dcc.Graph(figure=stream_timeline)), md=12)]),
+        dbc.Row([
+            dbc.Col(card('Incidents by District', dcc.Graph(figure=dist_bar)), md=6),
+            dbc.Col(card('Arrest Rate: District × Hour', dcc.Graph(figure=heat_fig)), md=6),
+        ]),
+        dbc.Row([dbc.Col(card('Latest Window Results', dash_table.DataTable(
+            data=table_df.to_dict('records'),
+            columns=[{'name': c, 'id': c} for c in table_df.columns],
             style_cell={'textAlign': 'center', 'padding': '6px', 'fontSize': '13px'},
             style_header={'backgroundColor': '#2c3e50', 'color': 'white', 'fontWeight': 'bold'},
-            page_size=15,
+            page_size=15, sort_action='native', filter_action='native',
         )), md=12)]),
     ])
 else:

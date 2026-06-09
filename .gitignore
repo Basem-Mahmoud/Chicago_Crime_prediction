@@ -21,3 +21,6 @@ __pycache__/
 
 # Executed notebook copies (keep originals only)
 notebooks/*_executed.ipynb
+
+# Streaming runtime output (regenerated each run)
+outputs/streaming/
