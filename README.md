@@ -127,7 +127,7 @@ Notebook: [notebooks/03_classification.ipynb](notebooks/03_classification.ipynb)
 | Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
 |---|---|---|---|---|---|
 | Logistic Regression | 0.8756 | 0.8298 | 0.8756 | 0.8325 | 0.7244 |
-| Decision Tree | **0.9228** | **0.9185** | **0.9228** | **0.9120** | 0.3212 |
+| Decision Tree | **0.9228** | **0.9185** | **0.9228** | **0.9120** | 0.8212 |
 | Random Forest | 0.9213 | 0.9216 | 0.9213 | 0.9069 | **0.8806** |
 
 > **Best overall:** Decision Tree (highest F1). Random Forest preferred when ROC-AUC matters.
